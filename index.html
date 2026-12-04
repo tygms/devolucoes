@@ -4,7 +4,7 @@
 <title>Devoluções</title>
 <style>
 :root{--bg:#f6f6f4;--card:#fff;--txt:#161616;--sub:#5b5b5b;--linha:#e2e2de;--verm:#c62828;--verde:#1b7a3d;--amarelo:#a86b00;--azul:#1f5fbf}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
 header{position:sticky;top:0;background:var(--txt);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:5}
 main{padding:12px 16px 80px;max-width:640px;margin:0 auto}
 button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--azul);color:#fff}
@@ -13,7 +13,9 @@ button.sec{background:#e9e9e5;color:var(--txt)}button:disabled{opacity:.5}
 .lista .card{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .tag{font-size:13px;font-weight:600;padding:3px 8px;border-radius:999px;background:#eee;white-space:nowrap}
 .urgente,.nao_localizada{background:#fde4e4;color:var(--verm)}.amanha{background:#fff2d6;color:var(--amarelo)}.feito{background:#e2f4e8;color:var(--verde)}
-.chegou{border-left:5px solid var(--azul)}h2{font-size:17px;margin:18px 0 6px}.sub{color:var(--sub);font-size:14px}
+.urgentes{border-left:5px solid var(--verm)}.topo-acoes{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
+.ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--verm);margin-right:6px;animation:pisca 1.4s ease-in-out infinite}
+@keyframes pisca{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}h2{font-size:17px;margin:18px 0 6px}.sub{color:var(--sub);font-size:14px}
 .faixa{background:var(--verm);color:#fff;font-weight:700;padding:12px;border-radius:10px;margin:8px 0}
 .filtros{display:flex;gap:6px;flex-wrap:wrap}.filtros button{padding:8px 10px}.filtros .on{background:var(--txt)}
 .campo{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--linha)}

@@ -1,17 +1,20 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js';
-import { chegouHoje, perguntas, podeEnviar, resumoArquivos } from './regras.js';
+import { novidade, perguntas, podeEnviar, resumoArquivos, sessaoValida } from './regras.js';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
 const status = document.getElementById('status');
+// só elementos e textos na tela (03/12: null/[object …] apareciam escritos)
+const montar = (...xs) => app.replaceChildren(...xs.flat(2).filter(x => x != null && x !== false && !(x instanceof Event)));
 const CAMPOS = [
   { id: 'foto_etiqueta', texto: '1. Pacote fechado com a etiqueta', modo: 'foto' },
   { id: 'video_abertura', texto: '2. Vídeo da abertura (até 30 s)', modo: 'video' },
   { id: 'foto_mesa', texto: '3. Tudo em cima da mesa', modo: 'foto' },
   { id: 'foto_close', texto: '4. Close do problema / do teste', modo: 'foto' },
 ];
-let senha = guardado('senha', sessionStorage) || '';
+// senha vale 1 hora no aparelho, renovada a cada uso (operador 03/12)
+let senha = sessaoValida(guardado('senha_em')) ? (guardado('senha') || '') : '';
 const DISP = guardado('disp') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); guardar('disp', d); return d; })();
 let dados = { tickets: [], respondidos: [] };
 let filtro = 'todos';
@@ -23,21 +26,38 @@ function guardado(k, s = localStorage) { try { return s.getItem(k); } catch (e) 
 function guardar(k, v, s = localStorage) { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} }
 const h = (tag, attrs = {}, ...filhos) => { const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v);
-  for (const f of filhos.flat()) if (f != null) e.append(f.nodeType ? f : String(f)); return e; };
+  for (const f of filhos.flat()) if (f != null && f !== false && !(f instanceof Event)) e.append(f.nodeType ? f : String(f)); return e; };
+
+// Voltar do Android (operador 03/12): fecha câmera/janela ou volta à lista, sem sair do site.
+let porVoltar = false, ignorar = 0;
+const empilhar = () => history.pushState({ p: 1 }, '');
+const desempilhar = () => { if (history.state && history.state.p) { ignorar++; history.back(); } };
+history.replaceState(null, '');
+window.addEventListener('popstate', () => {
+  if (ignorar) { ignorar--; return; }
+  const cam = document.querySelector('.cam-fechar, .cam-erro button');
+  if (cam) { porVoltar = true; cam.click(); return; }
+  const m = document.querySelector('.modal'); if (m) { m.remove(); return; }
+  if (atual) telaLista();
+});
+async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
+const abrirTicket = t => { empilhar(); telaTicket(t); };
+const voltarLista = () => { desempilhar(); telaLista(); };
 
 async function post(acao, corpo = {}) {
   const r = await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }) });
   const j = await r.json();
-  if (j.erro === 'senha' || j.erro === 'bloqueado') { guardar('senha', null, sessionStorage); senha = ''; throw new Error(j.erro); }
+  if (j.erro === 'senha' || j.erro === 'bloqueado') { guardar('senha', null); guardar('senha_em', null); senha = ''; throw new Error(j.erro); }
   if (j.erro) throw new Error(j.erro);
+  guardar('senha', senha); guardar('senha_em', String(Date.now()));
   return j;
 }
 
 function telaSenha(msg = '') {
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  app.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
-    h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); guardar('senha', senha, sessionStorage); reenviarPendentes(); }
+    h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
 }
 
@@ -49,20 +69,21 @@ const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanh
 function telaLista() {
   atual = null;
   const feitos = new Set(dados.respondidos);
-  const chegou = dados.tickets.filter(t => chegouHoje(t.chegou_em));
+  const urgentes = dados.tickets.filter(t => ['urgente', 'nao_localizada'].includes(t.faixa) && !feitos.has(t.uid));
   const conferir = dados.tickets.filter(t => t.faixa !== 'a_caminho');
   const caminho = dados.tickets.filter(t => t.faixa === 'a_caminho');
   const visiveis = conferir.filter(t => filtro === 'todos' || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
-  const linha = t => h('div', { class: 'card' + (feitos.has(t.uid) ? '' : ''), onclick: () => telaTicket(t) },
-    h('div', {}, h('b', {}, t.pedido), h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${t.produto}`)),
+  const linha = t => h('div', { class: 'card', onclick: () => abrirTicket(t) },
+    h('div', {}, novidade(t.chegou_em) && !feitos.has(t.uid) ? h('span', { class: 'ponto', title: 'chegou' }) : null, h('b', {}, t.pedido),
+      h('div', { class: 'sub' }, `Rastreio: ${t.rastreio || '—'}`), h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${t.produto}`)),
     feitos.has(t.uid) ? h('span', { class: 'tag feito' }, '✓ respondida') : h('span', { class: 'tag ' + t.faixa }, `${TAG[t.faixa]} · ${t.contador}`));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
-  app.replaceChildren(
-    chegou.length ? h('div', { class: 'card chegou' }, h('b', {}, 'Chegou hoje'), ...chegou.map(t => h('div', { class: 'sub' }, `${t.pedido} · ${NOMES[t.plataforma]} · ${t.contador}`))) : null,
+  montar(
+    urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
+    h('div', { class: 'topo-acoes' }, h('button', { class: 'sec', onclick: () => { empilhar(); telaNaoIdentificada(); } }, 'Devolução não identificada')),
     h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Para amanhã'), f('semana', 'Esta semana')),
     h('div', { class: 'lista' }, visiveis.length ? visiveis.map(linha) : h('p', { class: 'sub' }, 'Nada aqui.')),
-    caminho.length ? [h('h2', {}, `A caminho (${caminho.length}) — chegou? toque e confira`), h('div', { class: 'lista' }, caminho.map(linha))] : null,
-    h('button', { class: 'sec enviar', onclick: telaNaoIdentificada }, 'Devolução não identificada'));
+    caminho.length ? [h('h2', {}, `A caminho (${caminho.length}) — chegou? toque e confira`), h('div', { class: 'lista' }, caminho.map(linha))] : null);
 }
 function rascunho(uid) {
   if (!RASCUNHOS.has(uid)) {
@@ -108,20 +129,21 @@ function telaTicket(t, erro = '') {
   r.marcacoes = r.marcacoes || {}; r.faltando = r.faltando || [];
   const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, c.texto,
       h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ falhou (toque para refazer)' : '… enviando')))),
-    h('button', { onclick: async () => { const cap = await abrirCamera(c.modo); if (!cap) return;
+    h('button', { onclick: async () => { const cap = await camera(c.modo); if (!cap) return;
       const p = subir(t, c.id, cap); de_novo();
       try { await p; } catch (e) { return telaSenha('Senha do dia mudou: digite a nova. Nada se perdeu: o arquivo é reenviado ao entrar.'); }
       if (atual === t.uid && !document.querySelector('.cam')) de_novo(); } }, '📷'));
-  app.replaceChildren(
-    h('button', { class: 'sec', onclick: telaLista }, '← Voltar'),
+  montar(
+    h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 30 s)') : null,
-    h('div', { class: 'card' }, h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`), h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`),
+    h('div', { class: 'card' }, h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`), h('div', { class: 'sub' }, `Rastreio: ${t.rastreio || '—'}`),
+      h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`),
       h('div', { class: 'tag ' + t.faixa, style: 'display:inline-block;margin-top:6px' }, `${TAG[t.faixa]} · ${t.contador}`)),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null,
       t.feito ? [h('b', {}, 'O que já fizemos'), h('p', {}, t.feito)] : null,
       h('b', {}, 'O que provar / testar'), h('p', {}, t.testar)),
-    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: modalModelos }, 'Como tirar as fotos'),
+    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Como tirar as fotos'),
       ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
       campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
     h('div', { class: 'card' }, h('b', {}, 'O que faltou?'), h('p', { class: 'sub' }, 'Marque tudo o que NÃO voltou.'),
@@ -137,7 +159,7 @@ function telaTicket(t, erro = '') {
     t.faixa !== 'a_caminho' ? h('button', { class: 'sec enviar', onclick: async () => {
       try { await post('responder', { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, nao_recebido: true, marcacoes: {}, faltando: [],
           outro: '', estoque: '', observacao: 'Renato: pacote não chegou ao galpão', arquivos: [] });
-        dados.respondidos.push(t.uid); telaLista(); }
+        dados.respondidos.push(t.uid); voltarLista(); }
       catch (e) { telaTicket(t, 'Não enviou (' + e.message + ').'); } } }, 'Este pacote NÃO chegou') : null,
     h('button', { class: 'enviar', onclick: async () => {
       const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
@@ -145,38 +167,41 @@ function telaTicket(t, erro = '') {
       const v = podeEnviar(t, resumo); if (!v.ok) return telaTicket(t, v.motivo);
       try { await post('responder', { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: r.faltando,
           outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '', arquivos: ok.map(a => a.file_id) });
-        r.enviado_em = new Date().toISOString(); salvar(); dados.respondidos.push(t.uid); telaLista(); }  // rascunho fica: dá para corrigir
+        r.enviado_em = new Date().toISOString(); salvar(); dados.respondidos.push(t.uid); voltarLista(); }  // rascunho fica: dá para corrigir
       catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
         else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, 'Enviar'));
 }
 
-function telaNaoIdentificada(erro = '') {
+function telaNaoIdentificada() {
+  atual = 'ni';
   const t = { uid: 'ni:' + Date.now(), plataforma: 'nao_identificadas', pedido: 'NI' + Date.now() };
   const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
   const rast = h('input', { type: 'text', placeholder: 'Código de rastreio (se tiver)' });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
   const lista = h('div', { class: 'thumbs' });
-  const foto = txt => h('div', { class: 'campo' }, txt, h('button', { onclick: async () => { const cap = await abrirCamera('foto'); if (!cap) return;
+  const foto = txt => h('div', { class: 'campo' }, txt, h('button', { onclick: async () => { const cap = await camera('foto'); if (!cap) return;
     lista.append(h('span', {}, '… enviando')); await subir(t, 'foto', cap).catch(() => {}); lista.replaceChildren(...r.arquivos.map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : '✗ falhou'))); } }, '📷'));
-  app.replaceChildren(h('button', { class: 'sec', onclick: telaLista }, '← Voltar'),
+  montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Pacote sem pedido nosso reconhecível.'),
-      rast, foto('Foto da caixa'), foto('Foto do produto'), lista, desc, erro ? h('p', { class: 'erro' }, erro) : null,
+      rast, foto('Foto da caixa'), foto('Foto do produto'), lista, desc,
       h('button', { class: 'enviar', onclick: async () => { const ok = r.arquivos.filter(a => a.estado === 'ok');
         if (ok.length < 2 || !desc.value.trim()) return alertaLocal('Precisa das 2 fotos e de uma descrição curta.');
-        try { await post('nao_identificada', { rastreio: rast.value.trim(), descricao: desc.value.trim(), arquivos: ok.map(a => a.file_id) }); telaLista(); }
+        try { await post('nao_identificada', { rastreio: rast.value.trim(), descricao: desc.value.trim(), arquivos: ok.map(a => a.file_id) }); voltarLista(); }
         catch (e) { alertaLocal('Não enviou (' + e.message + '). Tente de novo.'); } } }, 'Enviar')));
   function alertaLocal(m) { desc.insertAdjacentElement('afterend', h('p', { class: 'erro' }, m)); }
 }
 
 function modalModelos() {
-  const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) m.remove(); } },
+  empilhar();
+  const fechar = () => { m.remove(); desempilhar(); };
+  const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) fechar(); } },
     h('div', { class: 'card' }, h('b', {}, 'Como tirar as fotos'),
       ...[['1-etiqueta', 'Pacote fechado, etiqueta inteira e legível'], ['2-abertura', 'Vídeo: abrir o pacote sem cortar, etiqueta aparecendo'],
           ['3-mesa', 'Tudo o que veio, espalhado na mesa'], ['4-close', 'De perto: o problema ou o teste funcionando']].map(([n, txt]) =>
         h('div', {}, h('p', { class: 'sub' }, txt), h('img', { src: `modelos/${n}.jpg`, alt: txt, style: 'width:100%;border-radius:8px;margin:6px 0',
           onerror: e => e.target.remove() }))),
       h('p', { class: 'sub' }, 'Vídeo curto e direto: até 30 segundos. A câmera desta página já grava em HD.'),
-      h('button', { class: 'enviar', onclick: () => m.remove() }, 'Entendi')));
+      h('button', { class: 'enviar', onclick: fechar }, 'Entendi')));
   document.body.append(m);
 }
 

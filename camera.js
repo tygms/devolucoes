@@ -28,9 +28,10 @@ export function abrirCamera(modoInicial = 'foto') {
       if (modo === 'foto') { img.src = url; img.hidden = false; } else { rev.src = url; rev.hidden = false; } };
     bt.onclick = () => {
       if (modo === 'foto') {
+        if (!ao.videoWidth) return;  // câmera ainda abrindo
         const c = document.createElement('canvas'); c.width = ao.videoWidth; c.height = ao.videoHeight;
         c.getContext('2d').drawImage(ao, 0, 0);
-        c.toBlob(b => { blob = b; mostrarFim(URL.createObjectURL(b)); }, 'image/jpeg', 0.85);
+        c.toBlob(b => { if (!b) return; blob = b; mostrarFim(URL.createObjectURL(b)); }, 'image/jpeg', 0.85);
         return;
       }
       if (rec && rec.state === 'recording') { rec.stop(); return; }

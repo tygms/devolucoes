@@ -34,8 +34,15 @@ export function resumoArquivos(arquivos) {
     faltamPadrao: PADRAO.filter(([c]) => !ok.some(a => a.campo === c)).map(([, n]) => n) };
 }
 
-// "Chegou hoje": desde ontem às 18h, na hora local do celular (a passada das 22h registra as chegadas).
-export function chegouHoje(chegouEm, agora = new Date()) {
-  const corte = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 1, 18, 0);
-  return new Date(chegouEm) >= corte;
+// Bolinha de "chegou" (operador 03/12): pacote que chegou ontem ou hoje (hora local do celular); no dia seguinte expira.
+export function novidade(chegouEm, agora = new Date()) {
+  if (!chegouEm) return false;
+  const d = new Date(chegouEm), ontem = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 1);
+  return !isNaN(d) && d >= ontem && d <= agora;
+}
+
+// Senha digitada vale 1 hora no aparelho (operador 03/12: não pedir a cada volta à página).
+export const SESSAO_MIN = 60;
+export function sessaoValida(desde, agora = Date.now()) {
+  return Number(desde) > 0 && agora - Number(desde) < SESSAO_MIN * 60000;
 }
