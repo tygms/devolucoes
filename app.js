@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js';
-import { perguntas, podeEnviar } from './regras.js';
+import { chegouHoje, perguntas, podeEnviar, resumoArquivos } from './regras.js';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -14,6 +14,9 @@ const CAMPOS = [
 let senha = guardado('senha', sessionStorage) || '';
 let dados = { tickets: [], respondidos: [] };
 let filtro = 'todos';
+let atual = null;  // devolução aberta na tela (redesenho só nela)
+const RASCUNHOS = new Map();   // um rascunho por devolução, em memória (revisão 03/12: nada se perde entre redesenhos)
+const CAPTURAS = new Map();    // arquivo capturado ainda não enviado (ex.: senha trocou): reenviado ao entrar de novo
 
 function guardado(k, s = localStorage) { try { return s.getItem(k); } catch (e) { return null; } }
 function guardar(k, v, s = localStorage) { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} }
@@ -33,7 +36,7 @@ function telaSenha(msg = '') {
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
   app.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
-    h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); guardar('senha', senha, sessionStorage); }
+    h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); guardar('senha', senha, sessionStorage); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Muitas tentativas. Espere 15 minutos.' : 'Senha errada.'); } } }, 'Entrar')));
 }
 
@@ -43,43 +46,57 @@ const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois' };
 
 function telaLista() {
-  const hoje = new Date().toISOString().slice(0, 10);
+  atual = null;
   const feitos = new Set(dados.respondidos);
-  const chegou = dados.tickets.filter(t => t.chegou_em.slice(0, 10) === hoje || t.chegou_em.slice(0, 10) === ontem());
+  const chegou = dados.tickets.filter(t => chegouHoje(t.chegou_em));
   const visiveis = dados.tickets.filter(t => filtro === 'todos' || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
   const linha = t => h('div', { class: 'card' + (feitos.has(t.uid) ? '' : ''), onclick: () => telaTicket(t) },
     h('div', {}, h('b', {}, t.pedido), h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${t.produto}`)),
     feitos.has(t.uid) ? h('span', { class: 'tag feito' }, '✓ respondida') : h('span', { class: 'tag ' + t.faixa }, `${TAG[t.faixa]} · ${t.contador}`));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
   app.replaceChildren(
-    chegou.length ? h('div', { class: 'card chegou' }, h('b', {}, 'Chegou'), ...chegou.map(t => h('div', { class: 'sub' }, `${t.pedido} · ${NOMES[t.plataforma]} · ${t.contador}`))) : null,
+    chegou.length ? h('div', { class: 'card chegou' }, h('b', {}, 'Chegou hoje'), ...chegou.map(t => h('div', { class: 'sub' }, `${t.pedido} · ${NOMES[t.plataforma]} · ${t.contador}`))) : null,
     h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Para amanhã'), f('semana', 'Esta semana')),
     h('div', { class: 'lista' }, visiveis.length ? visiveis.map(linha) : h('p', { class: 'sub' }, 'Nada aqui.')),
     h('button', { class: 'sec enviar', onclick: telaNaoIdentificada }, 'Devolução não identificada'));
 }
-function ontem() { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
-
 function rascunho(uid) {
-  let r = {}; try { r = JSON.parse(guardado('r:' + uid)) || {}; } catch (e) {}
-  (r.arquivos || []).forEach(a => { if (a.estado === 'enviando') a.estado = 'erro'; });  // envio interrompido: refazer
-  return r;
+  if (!RASCUNHOS.has(uid)) {
+    let r = {}; try { r = JSON.parse(guardado('r:' + uid)) || {}; } catch (e) {}
+    (r.arquivos || []).forEach(a => { if (a.estado === 'enviando' && !CAPTURAS.has(a.id)) a.estado = 'erro'; });
+    RASCUNHOS.set(uid, r);
+  }
+  return RASCUNHOS.get(uid);
+}
+const salvarRascunho = uid => guardar('r:' + uid, JSON.stringify(RASCUNHOS.get(uid)));
+
+// Envia um arquivo do rascunho; o item fica salvo desde o início ('enviando') e é atualizado pelo id.
+async function subir(t, campo, cap, uid = t.uid) {
+  const r = rascunho(uid);
+  const item = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), campo, tipo: cap.tipo, estado: 'enviando' };
+  (r.arquivos = r.arquivos || []).push(item); salvarRascunho(uid);
+  CAPTURAS.set(item.id, { t, campo, cap, uid });
+  await enviarCaptura(item.id);
 }
 
-async function subir(r, t, campo, cap) {
-  const item = { campo, tipo: cap.tipo, estado: 'enviando' };
-  r.arquivos = r.arquivos || []; r.arquivos.push(item);
+async function enviarCaptura(id) {
+  const { t, campo, cap, uid } = CAPTURAS.get(id);
+  const item = (rascunho(uid).arquivos || []).find(a => a.id === id);
   const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result.split(',')[1]); fr.readAsDataURL(cap.blob); });
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
     try { const j = await post('arquivo', { plataforma: t.plataforma, pedido: t.pedido, campo, tipo: cap.tipo, base64: b64 });
-      Object.assign(item, { estado: 'ok', file_id: j.file_id, nome: j.nome }); return; }
-    catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') { item.estado = 'erro'; throw e; } }
+      Object.assign(item, { estado: 'ok', file_id: j.file_id, nome: j.nome }); CAPTURAS.delete(id); salvarRascunho(uid); return; }
+    catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') { salvarRascunho(uid); throw e; } }  // fica 'enviando' + captura guardada
   }
-  item.estado = 'erro';
+  item.estado = 'erro'; CAPTURAS.delete(id); salvarRascunho(uid);
 }
 
+function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCaptura(id).catch(() => {}); }
+
 function telaTicket(t, erro = '') {
+  atual = t.uid;
   const r = rascunho(t.uid);
-  const salvar = () => guardar('r:' + t.uid, JSON.stringify(r));
+  const salvar = () => salvarRascunho(t.uid);
   const arqs = c => (r.arquivos || []).filter(a => a.campo === c);
   const sn = (obj, chave, redesenhar) => h('div', { class: 'sn' }, ...['sim', 'nao'].map(v =>
     h('button', { class: obj[chave] === v ? 'on' : 'sec', onclick: () => { obj[chave] = v; salvar(); redesenhar(); } }, v === 'sim' ? 'Sim' : 'Não')));
@@ -88,8 +105,9 @@ function telaTicket(t, erro = '') {
   const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, c.texto,
       h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ falhou (toque para refazer)' : '… enviando')))),
     h('button', { onclick: async () => { const cap = await abrirCamera(c.modo); if (!cap) return;
-      const p = subir(r, t, c.id, cap); de_novo(); try { await p; } catch (e) { return telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.'); }
-      salvar(); de_novo(); } }, '📷'));
+      const p = subir(t, c.id, cap); de_novo();
+      try { await p; } catch (e) { return telaSenha('Senha do dia mudou: digite a nova. Nada se perdeu: o arquivo é reenviado ao entrar.'); }
+      if (atual === t.uid && !document.querySelector('.cam')) de_novo(); } }, '📷'));
   app.replaceChildren(
     h('button', { class: 'sec', onclick: telaLista }, '← Voltar'),
     t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 30 s)') : null,
@@ -114,38 +132,40 @@ function telaTicket(t, erro = '') {
     erro ? h('p', { class: 'erro' }, erro) : null,
     h('button', { class: 'enviar', onclick: async () => {
       const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
-      const resumo = { fotos: ok.filter(a => a.tipo.startsWith('image')).length, videos: ok.filter(a => a.tipo.startsWith('video')).length,
-        faltando: r.faltando, outro: r.outro, estoque: r.estoque, marcacoes: r.marcacoes,
-        pendentes: (r.arquivos || []).filter(a => a.estado === 'enviando').length };
+      const resumo = { ...resumoArquivos(r.arquivos || []), faltando: r.faltando, outro: r.outro, estoque: r.estoque, marcacoes: r.marcacoes };
       const v = podeEnviar(t, resumo); if (!v.ok) return telaTicket(t, v.motivo);
       try { await post('responder', { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: r.faltando,
           outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '', arquivos: ok.map(a => a.file_id) });
-        guardar('r:' + t.uid, null); dados.respondidos.push(t.uid); telaLista(); }
+        r.enviado_em = new Date().toISOString(); salvar(); dados.respondidos.push(t.uid); telaLista(); }  // rascunho fica: dá para corrigir
       catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
         else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, 'Enviar'));
 }
 
 function telaNaoIdentificada(erro = '') {
-  const t = { plataforma: 'nao_identificadas', pedido: 'NI' + Date.now() };
-  const r = { arquivos: [] };
+  const t = { uid: 'ni:' + Date.now(), plataforma: 'nao_identificadas', pedido: 'NI' + Date.now() };
+  const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
   const rast = h('input', { type: 'text', placeholder: 'Código de rastreio (se tiver)' });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
   const lista = h('div', { class: 'thumbs' });
   const foto = txt => h('div', { class: 'campo' }, txt, h('button', { onclick: async () => { const cap = await abrirCamera('foto'); if (!cap) return;
-    lista.append(h('span', {}, '… enviando')); await subir(r, t, 'foto', cap).catch(() => {}); lista.replaceChildren(...r.arquivos.map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : '✗ falhou'))); } }, '📷'));
+    lista.append(h('span', {}, '… enviando')); await subir(t, 'foto', cap).catch(() => {}); lista.replaceChildren(...r.arquivos.map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : '✗ falhou'))); } }, '📷'));
   app.replaceChildren(h('button', { class: 'sec', onclick: telaLista }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Pacote sem pedido nosso reconhecível.'),
       rast, foto('Foto da caixa'), foto('Foto do produto'), lista, desc, erro ? h('p', { class: 'erro' }, erro) : null,
       h('button', { class: 'enviar', onclick: async () => { const ok = r.arquivos.filter(a => a.estado === 'ok');
         if (ok.length < 2 || !desc.value.trim()) return alertaLocal('Precisa das 2 fotos e de uma descrição curta.');
-        await post('nao_identificada', { rastreio: rast.value.trim(), descricao: desc.value.trim(), arquivos: ok.map(a => a.file_id) }); telaLista(); } }, 'Enviar')));
+        try { await post('nao_identificada', { rastreio: rast.value.trim(), descricao: desc.value.trim(), arquivos: ok.map(a => a.file_id) }); telaLista(); }
+        catch (e) { alertaLocal('Não enviou (' + e.message + '). Tente de novo.'); } } }, 'Enviar')));
   function alertaLocal(m) { desc.insertAdjacentElement('afterend', h('p', { class: 'erro' }, m)); }
 }
 
 function modalModelos() {
   const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) m.remove(); } },
     h('div', { class: 'card' }, h('b', {}, 'Como tirar as fotos'),
-      ...['1-etiqueta', '2-abertura', '3-mesa', '4-close'].map(n => h('img', { src: `modelos/${n}.jpg`, alt: n, style: 'width:100%;border-radius:8px;margin:6px 0' })),
+      ...[['1-etiqueta', 'Pacote fechado, etiqueta inteira e legível'], ['2-abertura', 'Vídeo: abrir o pacote sem cortar, etiqueta aparecendo'],
+          ['3-mesa', 'Tudo o que veio, espalhado na mesa'], ['4-close', 'De perto: o problema ou o teste funcionando']].map(([n, txt]) =>
+        h('div', {}, h('p', { class: 'sub' }, txt), h('img', { src: `modelos/${n}.jpg`, alt: txt, style: 'width:100%;border-radius:8px;margin:6px 0',
+          onerror: e => e.target.remove() }))),
       h('p', { class: 'sub' }, 'Vídeo curto e direto: até 30 segundos. A câmera desta página já grava em HD.'),
       h('button', { class: 'enviar', onclick: () => m.remove() }, 'Entendi')));
   document.body.append(m);

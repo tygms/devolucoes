@@ -14,10 +14,26 @@ export function podeEnviar(ticket, r) {
   const nao = motivo => ({ ok: false, motivo });
   if (r.pendentes > 0) return nao('aguarde terminar o envio dos arquivos');
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
-  if ((r.fotos || 0) < 3) return nao('mínimo 3 fotos');
+  if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
   if (perguntas(ticket.grupo).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque se volta ao estoque');
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   if (ticket.plataforma === 'tiktok' && falta.length === 1 && falta[0] === 'caixa' && !(r.outro || '').trim()) return nao(TIKTOK_CAIXA);
   return { ok: true };
+}
+
+const PADRAO = [['foto_etiqueta', 'etiqueta'], ['foto_mesa', 'mesa'], ['foto_close', 'close']];
+
+// Arquivos do rascunho → contagem para podeEnviar (só 'ok' conta; 'enviando' bloqueia).
+export function resumoArquivos(arquivos) {
+  const ok = arquivos.filter(a => a.estado === 'ok');
+  return { fotos: ok.filter(a => a.tipo.startsWith('image')).length, videos: ok.filter(a => a.tipo.startsWith('video')).length,
+    pendentes: arquivos.filter(a => a.estado === 'enviando').length,
+    faltamPadrao: PADRAO.filter(([c]) => !ok.some(a => a.campo === c)).map(([, n]) => n) };
+}
+
+// "Chegou hoje": desde ontem às 18h, na hora local do celular (a passada das 22h registra as chegadas).
+export function chegouHoje(chegouEm, agora = new Date()) {
+  const corte = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 1, 18, 0);
+  return new Date(chegouEm) >= corte;
 }
