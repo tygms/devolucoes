@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612040041';
-import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida } from './regras.js?v=202612040041';
+import { abrirCamera } from './camera.js?v=202612040046';
+import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612040046';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -75,7 +75,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -95,7 +95,11 @@ const respondida = t => !!dados.respostas[t.uid];
 // para dar urgência à conferência.
 const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
 const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
-const rotulo = t => ['urgente', 'nao_localizada', 'a_caminho'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ${t.contador}` : rotuloPrazo(t.prazo);
+// Etiqueta do prazo com contador ao vivo (operador 04/12): desce até zerar; atualiza a cada 30 s.
+const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ` : `${rotuloPrazo(t.prazo)} · `;
+const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' ? h('span', { class: 'tag a_caminho', ...attrs }, 'A caminho')
+  : h('span', { class: 'tag ' + t.faixa, 'data-alvo': t.alvo || '', 'data-pre': prefixo(t), ...attrs }, prefixo(t) + (t.alvo ? falta(t.alvo) : t.contador));
+setInterval(() => document.querySelectorAll('[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = e.dataset.pre + falta(e.dataset.alvo); }), 30000);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
@@ -137,7 +141,7 @@ function telaLista() {
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`), t.ni ? null : fatal(t)),
     t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? '🔒 registrada' : '🔒 respondida')
-      : h('span', { class: 'tag ' + t.faixa }, rotulo(t)));
+      : etiqueta(t));
   const f = (id, txt) => h('button', { class: (filtro === id ? 'on' : 'sec') + (id === 'respondidas' && saindo ? ' pulsa' : ''),
     onclick: () => { filtro = id; telaLista(); } }, txt);
   montar(
@@ -198,7 +202,7 @@ function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCapt
 
 const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
   h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`),
-  h('div', { class: 'tag ' + t.faixa, style: 'display:inline-block;margin-top:6px' }, rotulo(t)));
+  h('div', { style: 'margin-top:6px' }, etiqueta(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
   : h('p', { class: 'sub' }, 'Sem arquivos.');
 

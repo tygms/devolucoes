@@ -69,3 +69,13 @@ export function rotuloPrazo(prazo, agora = new Date()) {
   if (n === 1) return `Amanhã até ${hh}`;
   return `Até ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hh}`;
 }
+
+// Contador ao vivo até o alvo do ticket (operador 04/12): desce até zerar.
+export function falta(alvo, agora = new Date()) {
+  if (!alvo) return '';
+  const ms = new Date(alvo) - agora; if (isNaN(ms)) return '';
+  if (ms <= 0) return 'vencido';
+  const min = Math.floor(ms / 60000), d = Math.floor(min / 1440), hh = Math.floor((min % 1440) / 60), mm = min % 60;
+  if (d) return `faltam ${d} dia${d > 1 ? 's' : ''} ${hh}h`;
+  return hh ? `faltam ${hh}h ${mm}min` : `faltam ${mm}min`;
+}
