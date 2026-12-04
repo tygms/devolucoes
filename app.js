@@ -12,6 +12,7 @@ const CAMPOS = [
   { id: 'foto_close', texto: '4. Close do problema / do teste', modo: 'foto' },
 ];
 let senha = guardado('senha', sessionStorage) || '';
+const DISP = guardado('disp') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); guardar('disp', d); return d; })();
 let dados = { tickets: [], respondidos: [] };
 let filtro = 'todos';
 let atual = null;  // devolução aberta na tela (redesenho só nela)
@@ -25,7 +26,7 @@ const h = (tag, attrs = {}, ...filhos) => { const e = document.createElement(tag
   for (const f of filhos.flat()) if (f != null) e.append(f.nodeType ? f : String(f)); return e; };
 
 async function post(acao, corpo = {}) {
-  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, ...corpo }) });
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }) });
   const j = await r.json();
   if (j.erro === 'senha' || j.erro === 'bloqueado') { guardar('senha', null, sessionStorage); senha = ''; throw new Error(j.erro); }
   if (j.erro) throw new Error(j.erro);
@@ -37,19 +38,21 @@ function telaSenha(msg = '') {
   app.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); guardar('senha', senha, sessionStorage); reenviarPendentes(); }
-      catch (e) { telaSenha(e.message === 'bloqueado' ? 'Muitas tentativas. Espere 15 minutos.' : 'Senha errada.'); } } }, 'Entrar')));
+      catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
 }
 
 async function carregar() { status.textContent = 'carregando…'; dados = await post('listar'); status.textContent = ''; telaLista(); }
 
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
-const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois' };
+const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho' };
 
 function telaLista() {
   atual = null;
   const feitos = new Set(dados.respondidos);
   const chegou = dados.tickets.filter(t => chegouHoje(t.chegou_em));
-  const visiveis = dados.tickets.filter(t => filtro === 'todos' || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
+  const conferir = dados.tickets.filter(t => t.faixa !== 'a_caminho');
+  const caminho = dados.tickets.filter(t => t.faixa === 'a_caminho');
+  const visiveis = conferir.filter(t => filtro === 'todos' || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
   const linha = t => h('div', { class: 'card' + (feitos.has(t.uid) ? '' : ''), onclick: () => telaTicket(t) },
     h('div', {}, h('b', {}, t.pedido), h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${t.produto}`)),
     feitos.has(t.uid) ? h('span', { class: 'tag feito' }, '✓ respondida') : h('span', { class: 'tag ' + t.faixa }, `${TAG[t.faixa]} · ${t.contador}`));
@@ -58,6 +61,7 @@ function telaLista() {
     chegou.length ? h('div', { class: 'card chegou' }, h('b', {}, 'Chegou hoje'), ...chegou.map(t => h('div', { class: 'sub' }, `${t.pedido} · ${NOMES[t.plataforma]} · ${t.contador}`))) : null,
     h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Para amanhã'), f('semana', 'Esta semana')),
     h('div', { class: 'lista' }, visiveis.length ? visiveis.map(linha) : h('p', { class: 'sub' }, 'Nada aqui.')),
+    caminho.length ? [h('h2', {}, `A caminho (${caminho.length}) — chegou? toque e confira`), h('div', { class: 'lista' }, caminho.map(linha))] : null,
     h('button', { class: 'sec enviar', onclick: telaNaoIdentificada }, 'Devolução não identificada'));
 }
 function rascunho(uid) {
@@ -130,6 +134,11 @@ function telaTicket(t, erro = '') {
       h('div', { class: 'campo' }, h('b', {}, 'Volta ao estoque?'), sn(r, 'estoque', de_novo)),
       h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { r.observacao = e.target.value; salvar(); } }, r.observacao || '')),
     erro ? h('p', { class: 'erro' }, erro) : null,
+    t.faixa !== 'a_caminho' ? h('button', { class: 'sec enviar', onclick: async () => {
+      try { await post('responder', { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, nao_recebido: true, marcacoes: {}, faltando: [],
+          outro: '', estoque: '', observacao: 'Renato: pacote não chegou ao galpão', arquivos: [] });
+        dados.respondidos.push(t.uid); telaLista(); }
+      catch (e) { telaTicket(t, 'Não enviou (' + e.message + ').'); } } }, 'Este pacote NÃO chegou') : null,
     h('button', { class: 'enviar', onclick: async () => {
       const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
       const resumo = { ...resumoArquivos(r.arquivos || []), faltando: r.faltando, outro: r.outro, estoque: r.estoque, marcacoes: r.marcacoes };
