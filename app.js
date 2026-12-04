@@ -91,8 +91,9 @@ async function carregar() {
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho' };
 const respondida = t => !!dados.respostas[t.uid];
-// Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma, sem segunda chance.
-const FATAL = 'PRAZO FATAL · já passou o dia de segurança';
+// Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
+// para dar urgência à conferência.
+const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
 const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
 const rotulo = t => ['urgente', 'nao_localizada', 'a_caminho'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ${t.contador}` : rotuloPrazo(t.prazo);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
