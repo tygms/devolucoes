@@ -6,7 +6,7 @@ const PERGUNTAS = {
   avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }],
   mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }],
 };
-export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa: aprovar o reembolso ou indicar outro motivo real';
+export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa ou plástico de suporte: aprovar o reembolso ou indicar outro motivo real';
 
 export function perguntas(grupo) { return PERGUNTAS[grupo] || PERGUNTAS.defeito; }
 
@@ -20,7 +20,7 @@ export function podeEnviar(ticket, r) {
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   // caixa e plástico interno andam juntos (operador 03/12): faltar só isso no TikTok não vale reclamação
   const resto = falta.filter(x => !['caixa', 'plástico interno', 'plastico interno'].includes(x));
-  if (ticket.plataforma === 'tiktok' && falta.includes('caixa') && !resto.length && !(r.outro || '').trim()) return nao(TIKTOK_CAIXA);
+  if (ticket.plataforma === 'tiktok' && falta.length && !resto.length && !(r.outro || '').trim()) return nao(TIKTOK_CAIXA);
   return { ok: true };
 }
 
