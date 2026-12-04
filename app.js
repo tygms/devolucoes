@@ -73,7 +73,7 @@ async function post(acao, corpo = {}) {
 }
 
 function telaSenha(msg = '') {
-  atual = null; topo(false);
+  atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
   montar(h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
