@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612041537';
-import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612041537';
+import { abrirCamera } from './camera.js?v=202612041600';
+import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612041600';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -30,7 +30,7 @@ function guardado(k, s = localStorage) { try { return s.getItem(k); } catch (e) 
 function guardar(k, v, s = localStorage) { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} }
 const h = (tag, attrs = {}, ...filhos) => { const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k.startsWith('on') ? e[k] = v : e.setAttribute(k, v);
-  for (const f of filhos.flat()) if (f != null && f !== false && !(f instanceof Event)) e.append(f.nodeType ? f : String(f)); return e; };
+  for (const f of filhos.flat(Infinity)) if (f != null && f !== false && !(f instanceof Event)) e.append(f.nodeType ? f : String(f)); return e; };
 const quando = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 
 // Voltar do Android e deslizar o dedo para o lado (operador 03/12): fecha câmera/janela ou volta à lista, sem sair do site.
@@ -75,7 +75,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612041537', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612041600', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -130,45 +130,67 @@ function topo(ligado) {
   };
 }
 
+// Item da Central de Estoque (SKU base, operador 04/12): vem do ticket; quando não dá para saber (ex.: Alaxe
+// "aleatória"), o Renato escolhe a variante que voltou.
+function itemEscolhido(t, r) {
+  const id = r.item_id || t.item_id || '';
+  const op = (t.item_opcoes || []).find(o => o.id === id);
+  return { item_id: id, item_nome: op ? op.nome : (t.item_nome || '') };
+}
+function campoItem(t, r, salvar) {
+  const ops = t.item_opcoes || [];
+  if (!ops.length) return null;
+  const sel = h('select', { onchange: e => { r.item_id = e.target.value; salvar(); } }, h('option', { value: '' }, 'Escolha a variante que voltou…'),
+    ...ops.map(o => { const op = h('option', { value: o.id }, o.nome); if (o.id === (r.item_id || t.item_id)) op.selected = true; return op; }));
+  return h('div', { class: 'campo' }, h('b', {}, 'Item do estoque'), sel);
+}
+
 // Caixinha 📦 (operador 04/12): o que o Renato mandou para o estoque e para troca; "Enviei ao fornecedor".
 // Vai para a Central de Estoque às 22h. Respostas antigas sem produto ficam como "produto não informado".
 function abrirEstoque() {
-  const rot = o => `${o.produto || 'produto não informado'}${o.variante ? ' · ' + o.variante : ''}`;
-  const somar = (lista, chave) => lista.reduce((a, o) => { const k = rot(o); a[k] = (a[k] || 0) + (Number(o[chave] || o.quantidade) || 1); return a; }, {});
+  // chave = item do estoque (SKU base); resposta antiga sem item usa o texto do anúncio
+  const chave = o => o.item_id || `${o.produto || 'produto não informado'}|${o.variante || ''}`;
+  const nome = o => o.item_nome || `${o.produto || 'produto não informado'}${o.variante ? ' · ' + o.variante : ''}`;
   const resp = Object.values(dados.respostas || {}).filter(o => !o.nao_recebido);
-  const voltou = somar(resp.filter(o => o.estoque === 'sim'), 'quantidade');
-  const troca = somar(resp.filter(o => o.estoque === 'nao'), 'quantidade');
-  const base = {}; resp.filter(o => o.estoque === 'nao').forEach(o => { base[rot(o)] = { produto: o.produto || '', variante: o.variante || '' }; });
-  for (const e of dados.envios || []) for (const l of e.linhas || []) { const k = rot(l); if (troca[k] != null) troca[k] -= Number(l.qtd) || 0; }
-  const pend = Object.entries(troca).filter(([, q]) => q > 0);
-  const lista = obj => Object.entries(obj).length ? Object.entries(obj).map(([k, q]) => h('div', { class: 'campo' }, h('span', {}, k), h('b', {}, String(q))))
+  const grupos = (lista) => lista.reduce((a, o) => { const k = chave(o); (a[k] ||= { nome: nome(o), qtd: 0, base: o }).qtd += Number(o.quantidade) || 1; return a; }, {});
+  const voltou = grupos(resp.filter(o => o.estoque === 'sim'));
+  const troca = grupos(resp.filter(o => o.estoque === 'nao'));
+  const env = dados.envios || [], pubEm = (dados.estoque || {}).em || '';
+  for (const e of env) for (const l of e.linhas || []) if (l.origem !== 'negado' && troca[chave(l)]) troca[chave(l)].qtd -= Number(l.qtd) || 0;
+  const negados = ((dados.estoque || {}).negados || []).map(n => ({ ...n, qtd: n.qtd - env.filter(e => e.em > pubEm)
+    .flatMap(e => e.linhas || []).filter(l => l.origem === 'negado' && l.item_id === n.item_id).reduce((a, l) => a + (Number(l.qtd) || 0), 0) })).filter(n => n.qtd > 0);
+  const pend = Object.entries(troca).filter(([, g]) => g.qtd > 0);
+  const lista = (gs) => gs.length ? gs.map(g => h('div', { class: 'campo' }, h('span', {}, g.nome, g.extra ? h('div', { class: 'sub' }, g.extra) : null), h('b', {}, String(g.qtd))))
     : h('p', { class: 'sub' }, 'Nada.');
   const enviar = () => {
     const forn = h('input', { type: 'text', placeholder: 'Nome do fornecedor' });
-    const qs = pend.map(([k, q]) => ({ k, max: q, inp: h('input', { type: 'tel', inputmode: 'numeric', placeholder: `até ${q}`, style: 'width:90px' }) }));
+    const qs = [...pend.map(([k, g]) => ({ nome: g.nome, max: g.qtd, linha: { item_id: g.base.item_id || '', item_nome: g.base.item_nome || '', produto: g.base.produto || '', variante: g.base.variante || '', origem: 'troca' } })),
+      ...negados.map(n => ({ nome: `${n.item_nome} (negado: ${(n.tentativas || []).join(', ')})`, max: n.qtd, linha: { item_id: n.item_id, item_nome: n.item_nome, origem: 'negado' } }))]
+      .map(x => ({ ...x, inp: h('input', { type: 'tel', inputmode: 'numeric', placeholder: `até ${x.max}`, style: 'width:90px' }) }));
     const msg = h('p', { class: 'erro' });
     const bt = h('button', { class: 'enviar', onclick: async () => {
-      const linhas = qs.map(x => ({ ...base[x.k], qtd: parseInt(x.inp.value, 10) || 0, max: x.max })).filter(x => x.qtd > 0);
+      const linhas = qs.map(x => ({ ...x.linha, qtd: parseInt(x.inp.value, 10) || 0, max: x.max })).filter(x => x.qtd > 0);
       if (!forn.value.trim()) { msg.textContent = 'Escreva o fornecedor.'; return; }
       if (!linhas.length) { msg.textContent = 'Coloque a quantidade de pelo menos um item.'; return; }
       if (linhas.some(x => x.qtd > x.max)) { msg.textContent = 'Quantidade maior do que tem para troca.'; return; }
       bt.disabled = true; bt.textContent = 'enviando…';
       try {
         const id = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const env = { id, fornecedor: forn.value.trim(), linhas: linhas.map(({ max, ...l }) => l) };
-        await post('envio_fornecedor', env);
-        (dados.envios = dados.envios || []).push({ ...env, uid: id, em: new Date().toISOString() }); fechar2(); abrirEstoque();
+        const env1 = { id, fornecedor: forn.value.trim(), linhas: linhas.map(({ max, ...l }) => l) };
+        const r = await post('envio_fornecedor', env1);
+        (dados.envios = dados.envios || []).push({ ...env1, codigo: r.codigo, uid: id, em: new Date().toISOString() }); fechar2(); abrirEstoque();
       } catch (e) { msg.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; bt.disabled = false; bt.textContent = 'Salvar envio'; }
     } }, 'Salvar envio');
-    fechar(); const fechar2 = abrirModal(h('b', {}, '📦 Enviei ao fornecedor'), h('p', { class: 'sub' }, 'Um lançamento só para tudo o que foi nesta remessa.'),
-      forn, ...qs.map(x => h('div', { class: 'campo' }, h('span', {}, x.k), x.inp)), msg, bt);
+    fechar(); const fechar2 = abrirModal(h('b', {}, '📦 Enviei ao fornecedor'), h('p', { class: 'sub' }, 'Um lançamento só para tudo o que foi nesta remessa. O código do envio aparece depois de salvar.'),
+      forn, ...qs.map(x => h('div', { class: 'campo' }, h('span', {}, x.nome), x.inp)), msg, bt);
   };
   const fechar = abrirModal(h('b', {}, '📦 Estoque das devoluções'),
-    h('h2', {}, 'Voltou ao estoque'), lista(voltou),
-    h('h2', {}, 'Aguardando troca com fornecedor'), lista(Object.fromEntries(pend)),
-    pend.length ? h('button', { class: 'enviar', onclick: enviar }, 'Enviei ao fornecedor') : null,
-    (dados.envios || []).length ? [h('h2', {}, 'Enviados ao fornecedor'), ...[...dados.envios].reverse().slice(0, 10).map(e =>
-      h('div', { class: 'aviso' }, h('b', {}, `${e.fornecedor} · ${quando(e.em)}`), h('div', { class: 'sub' }, (e.linhas || []).map(l => `${l.qtd}× ${rot(l)}`).join(' · '))))] : null,
+    h('h2', {}, 'Voltou ao estoque'), lista(Object.values(voltou)),
+    h('h2', {}, 'Aguardando troca com fornecedor'), lista(pend.map(([, g]) => g)),
+    negados.length ? [h('h2', {}, 'Negados pelo fornecedor (tentar outro)'), lista(negados.map(n => ({ nome: n.item_nome, qtd: n.qtd, extra: 'já tentou: ' + (n.tentativas || []).join(', ') })))] : null,
+    pend.length || negados.length ? h('button', { class: 'enviar', onclick: enviar }, 'Enviei ao fornecedor') : null,
+    env.length ? [h('h2', {}, 'Enviados ao fornecedor'), ...[...env].reverse().slice(0, 10).map(e =>
+      h('div', { class: 'aviso' }, h('b', {}, `${e.codigo || ''} ${e.fornecedor} · ${quando(e.em)}`), h('div', { class: 'sub' }, (e.linhas || []).map(l => `${l.qtd}× ${nome(l)}`).join(' · '))))] : null,
     h('p', { class: 'sub' }, 'Isto passa para a Central de Estoque todo dia às 22h.'));
 }
 
@@ -264,7 +286,8 @@ function telaTravada(t) {
         h('p', { class: 'sub' }, 'Fotos e vídeo enviados'), (o.nomes || []).length ? listaArquivos(o.nomes) : h('p', {}, `${(o.arquivos || []).length} arquivo(s)`),
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
         ...perguntas(t.grupo).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}`)),
-        h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`), o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null]),
+        h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
+        o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null]),
     h('button', { class: 'sec enviar', onclick: () => { DESTRAVADOS.add(t.uid); if (!o.nao_recebido) rascunhoDaResposta(t.uid, o); telaTicket(t); } },
       '🔓 Retificar (abrir o cadeado)'));
 }
@@ -298,10 +321,11 @@ function telaTicket(t, erro = '') {
     const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
     const resumo = { ...resumoArquivos(r.arquivos || []), faltando: r.faltando, outro: r.outro, estoque: r.estoque, marcacoes: r.marcacoes };
     const v = podeEnviar(t, resumo); if (!v.ok) return telaTicket(t, v.motivo);
+    if ((t.item_opcoes || []).length && !itemEscolhido(t, r).item_id) return telaTicket(t, 'Escolha qual variante voltou (item do estoque).');
     enviar.disabled = true; enviar.textContent = 'enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: r.faltando,
       outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '', arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome),
-      produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1 };
+      produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...itemEscolhido(t, r) };
     try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); concluir(payload); }  // rascunho fica: dá para retificar
     catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
       else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Enviar a correção' : 'Enviar');
@@ -325,6 +349,7 @@ function telaTicket(t, erro = '') {
     h('div', { class: 'card' }, ...perguntas(t.grupo).map(p => h('div', { class: 'campo' }, p.texto, sn(r.marcacoes, p.id, de_novo))),
       h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
         h('button', { class: r.estoque === v ? 'on' : 'sec', onclick: () => { r.estoque = v; salvar(); de_novo(); } }, txt)))),
+      campoItem(t, r, salvar),
       h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { r.observacao = e.target.value; salvar(); } }, r.observacao || '')),
     erro ? h('p', { class: 'erro' }, erro) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
