@@ -1,10 +1,12 @@
 // Regras da tela do Renato (design 03/12). Puro: testado com node --test.
+// Riscos que o comprador não citou também viram prova (operador 04/12): carcaça, partes metálicas, borrachas.
+const ARRANHOES = { id: 'arranhoes', texto: 'Riscos ou arranhões (carcaça, metal, borrachas gastas)?' };
 const PERGUNTAS = {
-  defeito: [{ id: 'funciona', texto: 'Liga e funciona?' }, { id: 'mau_uso', texto: 'Sinal de queda ou mau uso?' }],
+  defeito: [{ id: 'funciona', texto: 'Liga e funciona?' }, { id: 'mau_uso', texto: 'Sinal de queda ou mau uso?' }, ARRANHOES],
   errado: [{ id: 'nosso', texto: 'É o nosso produto?' }, { id: 'variante', texto: 'É a mesma variante do pedido?' }],
-  faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Veio na caixa original?' }],
-  avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }],
-  mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }],
+  faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Veio na caixa original?' }, ARRANHOES],
+  avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }, ARRANHOES],
+  mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }, ARRANHOES],
 };
 export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa ou plástico de suporte: aprovar o reembolso ou indicar outro motivo real';
 
