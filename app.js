@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js';
-import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, sessaoValida } from './regras.js';
+import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida } from './regras.js';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -91,6 +91,7 @@ async function carregar() {
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho' };
 const respondida = t => !!dados.respostas[t.uid];
+const rotulo = t => ['urgente', 'nao_localizada', 'a_caminho'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ${t.contador}` : rotuloPrazo(t.prazo);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
@@ -132,13 +133,13 @@ function telaLista() {
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`)),
     t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? '🔒 registrada' : '🔒 respondida')
-      : h('span', { class: 'tag ' + t.faixa }, `${TAG[t.faixa]} · ${t.contador}`));
+      : h('span', { class: 'tag ' + t.faixa }, rotulo(t)));
   const f = (id, txt) => h('button', { class: (filtro === id ? 'on' : 'sec') + (id === 'respondidas' && saindo ? ' pulsa' : ''),
     onclick: () => { filtro = id; telaLista(); } }, txt);
   montar(
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
     h('div', { class: 'topo-acoes' }, h('button', { class: 'sec', onclick: () => { empilhar(); telaNaoIdentificada(); } }, 'Devolução não identificada')),
-    h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Para amanhã'), f('semana', 'Esta semana'), f('respondidas', `Respondidas (${feitas.length})`)),
+    h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Hoje e amanhã'), f('semana', 'Esta semana'), f('respondidas', `Respondidas (${feitas.length})`)),
     filtro === 'respondidas'
       ? h('div', { class: 'lista' }, feitas.length ? feitas.map(linha) : h('p', { class: 'sub' }, 'Nada respondido ainda.'))
       : [h('div', { class: 'lista' }, visiveis.length ? visiveis.map(linha) : h('p', { class: 'sub' }, 'Nada aqui.')),
@@ -193,7 +194,7 @@ function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCapt
 
 const cabecalho = t => h('div', { class: 'card' }, h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
   h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`),
-  h('div', { class: 'tag ' + t.faixa, style: 'display:inline-block;margin-top:6px' }, `${TAG[t.faixa]} · ${t.contador}`));
+  h('div', { class: 'tag ' + t.faixa, style: 'display:inline-block;margin-top:6px' }, rotulo(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
   : h('p', { class: 'sub' }, 'Sem arquivos.');
 

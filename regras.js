@@ -58,3 +58,14 @@ export const SESSAO_MIN = 360;
 export function sessaoValida(desde, agora = Date.now()) {
   return Number(desde) > 0 && agora - Number(desde) < SESSAO_MIN * 60000;
 }
+
+// Rótulo do prazo do Renato (04/12: "Para amanhã" aparecia para o que vence hoje).
+export function rotuloPrazo(prazo, agora = new Date()) {
+  if (!prazo) return '';
+  const d = new Date(prazo); if (isNaN(d)) return '';
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const n = Math.round((dia(d) - dia(agora)) / 864e5), hh = d.toTimeString().slice(0, 5);
+  if (n <= 0) return `Hoje até ${hh}`;
+  if (n === 1) return `Amanhã até ${hh}`;
+  return `Até ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hh}`;
+}
