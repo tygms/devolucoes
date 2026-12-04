@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612040047';
-import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612040047';
+import { abrirCamera } from './camera.js?v=202612040050';
+import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612040050';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -96,10 +96,12 @@ const respondida = t => !!dados.respostas[t.uid];
 const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
 const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
 // Etiqueta do prazo com contador ao vivo (operador 04/12): desce até zerar; atualiza a cada 30 s.
-const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ` : `${rotuloPrazo(t.prazo)} · `;
+// Duas linhas (04/12: em uma só a etiqueta empurrava o card no Android): o dia/urgência em cima, o contador embaixo.
+const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? TAG[t.faixa] : rotuloPrazo(t.prazo);
 const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' ? h('span', { class: 'tag a_caminho', ...attrs }, 'A caminho')
-  : h('span', { class: 'tag ' + t.faixa, 'data-alvo': t.alvo || '', 'data-pre': prefixo(t), ...attrs }, prefixo(t) + (t.alvo ? falta(t.alvo) : t.contador));
-setInterval(() => document.querySelectorAll('[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = e.dataset.pre + falta(e.dataset.alvo); }), 30000);
+  : h('span', { class: 'tag ' + t.faixa, ...attrs }, h('span', {}, prefixo(t)),
+      h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, t.alvo ? falta(t.alvo) : t.contador));
+setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = falta(e.dataset.alvo); }), 30000);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
