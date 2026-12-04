@@ -16,7 +16,7 @@ export function podeEnviar(ticket, r) {
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
   if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
   if (perguntas(ticket.grupo).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
-  if (!['sim', 'nao'].includes(r.estoque)) return nao('marque se volta ao estoque');
+  if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   // caixa e plástico interno andam juntos (operador 03/12): faltar só isso no TikTok não vale reclamação
   const resto = falta.filter(x => !['caixa', 'plástico interno', 'plastico interno'].includes(x));
