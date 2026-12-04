@@ -15,6 +15,14 @@ button.sec{background:#e9e9e5;color:var(--txt)}button:disabled{opacity:.5}
 .urgente,.nao_localizada{background:#fde4e4;color:var(--verm)}.amanha{background:#fff2d6;color:var(--amarelo)}.feito{background:#e2f4e8;color:var(--verde)}
 .urgentes{border-left:5px solid var(--verm)}.topo-acoes{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
 .ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--verm);margin-right:6px;animation:pisca 1.4s ease-in-out infinite}
+.topo-bt{display:flex;gap:4px}.topo-bt button{background:transparent;font-size:20px;padding:4px 8px;position:relative}
+.badge{position:absolute;top:-2px;right:-2px;background:var(--verm);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+#sino.tem .badge{animation:pisca 1.4s ease-in-out infinite}
+.aviso{padding:10px 0;border-top:1px solid var(--linha)}
+.lista .card{transition:transform .6s ease-in,opacity .6s ease-in}.lista .card.sai{animation:sai .65s ease-in forwards}
+@keyframes sai{to{transform:translateX(110%);opacity:0}}
+.filtros .pulsa{animation:pulsa .7s ease-out 2}@keyframes pulsa{50%{transform:scale(1.15);background:var(--verde);color:#fff}}
+.travada{position:relative;background:#f3f3f0}.cadeado{position:absolute;top:10px;right:12px;font-size:22px}
 @keyframes pisca{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}h2{font-size:17px;margin:18px 0 6px}.sub{color:var(--sub);font-size:14px}
 .faixa{background:var(--verm);color:#fff;font-weight:700;padding:12px;border-radius:10px;margin:8px 0}
 .filtros{display:flex;gap:6px;flex-wrap:wrap}.filtros button{padding:8px 10px}.filtros .on{background:var(--txt)}
@@ -34,7 +42,7 @@ label.chk{display:flex;gap:8px;padding:6px 0}input[type=text],textarea,input[typ
 .cam-erro{color:#fff;padding:24px;text-align:center}.cam-erro button{display:block;margin:16px auto}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:40}.modal .card{width:100%;max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0}
 </style></head>
-<body><header><b>Devoluções</b><span id="status" class="sub" style="color:#ccc"></span></header>
+<body><header><b>Devoluções</b><span id="status" class="sub" style="color:#ccc"></span><span class="topo-bt"><button id="lupa" aria-label="Buscar" hidden>🔍</button><button id="sino" aria-label="Avisos" hidden>🔔<span class="badge" hidden></span></button></span></header>
 <main id="app"></main>
 <script type="module" src="app.js"></script>
 </body></html>

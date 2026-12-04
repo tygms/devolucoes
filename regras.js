@@ -34,11 +34,23 @@ export function resumoArquivos(arquivos) {
     faltamPadrao: PADRAO.filter(([c]) => !ok.some(a => a.campo === c)).map(([, n]) => n) };
 }
 
-// Bolinha de "chegou" (operador 03/12): pacote que chegou ontem ou hoje (hora local do celular); no dia seguinte expira.
+// Notificação de "chegou" (operador 03/12): o que chegou ontem (a passada das 22h registra); avisa o dia todo e
+// expira no dia seguinte, sem acumular.
 export function novidade(chegouEm, agora = new Date()) {
   if (!chegouEm) return false;
-  const d = new Date(chegouEm), ontem = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 1);
-  return !isNaN(d) && d >= ontem && d <= agora;
+  const d = new Date(chegouEm), hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+  return !isNaN(d) && d >= ontem && d < hoje;
+}
+
+// 'foto_etiqueta_2.jpg' → 'foto_etiqueta' (o backend nomeia <campo>_<n>.<ext>)
+export function campoDoNome(nome) { return String(nome).replace(/_\d+\.[a-z0-9]+$/i, ''); }
+
+// Lupa: pedido ou rastreio contém o termo.
+export function buscar(lista, termo) {
+  const q = String(termo || '').trim().toUpperCase();
+  if (!q) return [];
+  return lista.filter(t => [t.pedido, t.rastreio].some(x => String(x || '').toUpperCase().includes(q)));
 }
 
 // Senha digitada vale 1 hora no aparelho (operador 03/12: não pedir a cada volta à página).
