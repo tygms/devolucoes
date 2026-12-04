@@ -53,8 +53,8 @@ export function buscar(lista, termo) {
   return lista.filter(t => [t.pedido, t.rastreio].some(x => String(x || '').toUpperCase().includes(q)));
 }
 
-// Senha digitada vale 1 hora no aparelho (operador 03/12: não pedir a cada volta à página).
-export const SESSAO_MIN = 60;
+// Senha digitada vale 6 horas no aparelho, renovadas a cada uso (operador 04/12).
+export const SESSAO_MIN = 360;
 export function sessaoValida(desde, agora = Date.now()) {
   return Number(desde) > 0 && agora - Number(desde) < SESSAO_MIN * 60000;
 }

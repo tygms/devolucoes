@@ -15,7 +15,7 @@ const CAMPOS = [
 ];
 const NOMES_CAMPO = { foto_etiqueta: 'Etiqueta', video_abertura: 'Vídeo da abertura', foto_mesa: 'Mesa', foto_close: 'Close',
   foto_extra: 'Extra', foto_caixa: 'Caixa', foto_produto: 'Produto' };
-// senha vale 1 hora no aparelho, renovada a cada uso (operador 03/12)
+// senha vale 6 horas no aparelho, renovadas a cada uso (operador 04/12)
 let senha = sessaoValida(guardado('senha_em')) ? (guardado('senha') || '') : '';
 const DISP = guardado('disp') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); guardar('disp', d); return d; })();
 let dados = { tickets: [], respondidos: [], respostas: {}, nao_identificadas: [] };
