@@ -91,6 +91,9 @@ async function carregar() {
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho' };
 const respondida = t => !!dados.respostas[t.uid];
+// Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma, sem segunda chance.
+const FATAL = 'PRAZO FATAL · já passou o dia de segurança';
+const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
 const rotulo = t => ['urgente', 'nao_localizada', 'a_caminho'].includes(t.faixa) || !t.prazo ? `${TAG[t.faixa]} · ${t.contador}` : rotuloPrazo(t.prazo);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
@@ -131,7 +134,7 @@ function telaLista() {
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
-      h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`)),
+      h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`), t.ni ? null : fatal(t)),
     t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? '🔒 registrada' : '🔒 respondida')
       : h('span', { class: 'tag ' + t.faixa }, rotulo(t)));
   const f = (id, txt) => h('button', { class: (filtro === id ? 'on' : 'sec') + (id === 'respondidas' && saindo ? ' pulsa' : ''),
@@ -192,7 +195,7 @@ async function enviarCaptura(id) {
 
 function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCaptura(id).catch(() => {}); }
 
-const cabecalho = t => h('div', { class: 'card' }, h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
+const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
   h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`),
   h('div', { class: 'tag ' + t.faixa, style: 'display:inline-block;margin-top:6px' }, rotulo(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
