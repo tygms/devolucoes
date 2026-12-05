@@ -16,7 +16,7 @@ export function perguntas(grupo, inspecao = []) {
   if (!(inspecao || []).length) return base;
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   return [...base.filter(p => p.id !== 'arranhoes'),
-    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true }))];
+    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] }))];
 }
 
 export function podeEnviar(ticket, r) {
@@ -25,6 +25,9 @@ export function podeEnviar(ticket, r) {
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
   if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
   if (perguntas(ticket.grupo, ticket.inspecao).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
+  const semOpcao = perguntas(ticket.grupo, ticket.inspecao).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
+    && !((r.marcacoes || {})[p.id + '_opc'] || []).length);
+  if (semOpcao) return nao('marque as opções de: ' + semOpcao.nome);
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   // caixa e plástico interno andam juntos (operador 03/12): faltar só isso no TikTok não vale reclamação

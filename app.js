@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612042105';
-import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612042105';
+import { abrirCamera } from './camera.js?v=202612042128';
+import { buscar, campoDoNome, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612042128';
 
 const API = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script (Task 4)
 const app = document.getElementById('app');
@@ -285,7 +285,7 @@ function telaTravada(t) {
       o.nao_recebido ? h('p', {}, 'Resposta: este pacote NÃO chegou ao galpão.') : [
         h('p', { class: 'sub' }, 'Fotos e vídeo enviados'), (o.nomes || []).length ? listaArquivos(o.nomes) : h('p', {}, `${(o.arquivos || []).length} arquivo(s)`),
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
-        ...perguntas(t.grupo, t.inspecao).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
+        ...perguntas(t.grupo, t.inspecao).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null]),
     h('button', { class: 'sec enviar', onclick: () => { DESTRAVADOS.add(t.uid); if (!o.nao_recebido) rascunhoDaResposta(t.uid, o); telaTicket(t); } },
@@ -348,8 +348,11 @@ function telaTicket(t, erro = '') {
         oninput: e => { r.outro = e.target.value; salvar(); } })),
     h('div', { class: 'card' }, ...perguntas(t.grupo, t.inspecao).map(p => h('div', { class: 'campo' }, p.texto, sn(r.marcacoes, p.id, de_novo),
         // inspeção marcada "sim": observação opcional (ex.: porta USB torta), operador 04/12
-        p.inspecao && r.marcacoes[p.id] === 'sim' ? h('input', { type: 'text', placeholder: 'Observação (opcional)', value: r.marcacoes[p.id + '_obs'] || '',
-          oninput: e => { r.marcacoes[p.id + '_obs'] = e.target.value; salvar(); } }) : null)),
+        p.inspecao && r.marcacoes[p.id] === 'sim' ? h('div', {},
+          ...(p.opcoes || []).map(o => h('label', { class: 'chk' }, h('input', { type: 'checkbox', ...((r.marcacoes[p.id + '_opc'] || []).includes(o) ? { checked: '' } : {}),
+            onchange: e => { const a = r.marcacoes[p.id + '_opc'] || []; r.marcacoes[p.id + '_opc'] = e.target.checked ? [...a, o] : a.filter(x => x !== o); salvar(); } }), o)),
+          h('input', { type: 'text', placeholder: 'Observação (opcional)', value: r.marcacoes[p.id + '_obs'] || '',
+            oninput: e => { r.marcacoes[p.id + '_obs'] = e.target.value; salvar(); } })) : null)),
       h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
         h('button', { class: r.estoque === v ? 'on' : 'sec', onclick: () => { r.estoque = v; salvar(); de_novo(); } }, txt)))),
       campoItem(t, r, salvar),
