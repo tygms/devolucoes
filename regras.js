@@ -10,14 +10,21 @@ const PERGUNTAS = {
 };
 export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa ou plástico de suporte: aprovar o reembolso ou indicar outro motivo real';
 
-export function perguntas(grupo) { return PERGUNTAS[grupo] || PERGUNTAS.defeito; }
+// Produto com inspeção própria (brain/10_PRODUCTS/INSPECAO.md, 04/12): os itens dela no lugar da pergunta geral de arranhões.
+export function perguntas(grupo, inspecao = []) {
+  const base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
+  if (!(inspecao || []).length) return base;
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  return [...base.filter(p => p.id !== 'arranhoes'),
+    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true }))];
+}
 
 export function podeEnviar(ticket, r) {
   const nao = motivo => ({ ok: false, motivo });
   if (r.pendentes > 0) return nao('aguarde terminar o envio dos arquivos');
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
   if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
-  if (perguntas(ticket.grupo).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
+  if (perguntas(ticket.grupo, ticket.inspecao).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   // caixa e plástico interno andam juntos (operador 03/12): faltar só isso no TikTok não vale reclamação
