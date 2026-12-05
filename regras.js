@@ -15,8 +15,11 @@ export function perguntas(grupo, inspecao = []) {
   const base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
   if (!(inspecao || []).length) return base;
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
-  return [...base.filter(p => p.id !== 'arranhoes'),
-    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] }))];
+  // Queda/mau uso por último: o Renato marca depois de olhar cada parte (operador 04/12).
+  const fim = base.filter(p => p.id === 'mau_uso');
+  return [...base.filter(p => p.id !== 'arranhoes' && p.id !== 'mau_uso'),
+    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] })),
+    ...fim];
 }
 
 export function podeEnviar(ticket, r) {
